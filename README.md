@@ -8,8 +8,54 @@
 
 ## 🚀 Quick Install / 快速安装
 
+### 安装为 Agent Skill
+
+在 Windows PowerShell 中安装到当前用户的技能目录（Codex 等兼容该目录的 Agent）：
+
+```powershell
+git clone https://github.com/gtbwpkwjnb-alt/learn-skill.git "$env:USERPROFILE\.agents\skills\learn"
+```
+
+或安装为 DeepSeek Harness 插件：
+
 ```bash
-git clone git@github.com:gtbwpkwjnb-alt/learn-skill.git
+dsh plugin --profile web add github:gtbwpkwjnb-alt/learn-skill
+```
+
+安装后重启对应 Agent / dsh web，再发送抖音或 B 站分享链接即可触发。也可以从 [GitHub Release 下载 learn-skill-v5.7.0.zip](https://github.com/gtbwpkwjnb-alt/learn-skill/releases/download/v5.7.0/learn-skill-v5.7.0.zip)，手动解压到技能目录。
+
+### 30 秒看懂输入和结果
+
+把分享文案或链接直接发给 Agent，例如：
+
+```text
+学习这个视频： https://www.bilibili.com/video/BV1GJ411x7h7
+```
+
+处理成功后，技能生成 Markdown 学习笔记。核心部分围绕一个中心论点展开，并保留关键要点、论证关系、重要例子、适用条件和可追溯的时间戳证据；实际章节按视频内容决定。
+
+```markdown
+# 视频标题
+
+## 核心论点
+用一句话说明视频最重要的结论。
+> 证据：[03:12] 对应的转录原文
+
+## 核心要点
+- 观点、依据和结果之间的关系（带时间戳）
+- 重要例子及其说明的结论（带时间戳）
+
+## 论证脉络
+前提 → 关键推理 → 结论
+
+## 条件与边界
+结论成立的条件，以及视频明确提到的限制
+```
+
+以上是输出结构示意，不是某个视频的实测笔记。完整字段见 [`references/output-format.md`](references/output-format.md)。
+
+```bash
+git clone https://github.com/gtbwpkwjnb-alt/learn-skill.git
 cd learn-skill
 pip install yt-dlp faster-whisper hearsay requests
 ```
@@ -91,10 +137,10 @@ URL → 🌐 Network Detect → 🔍 Platform Detect → 📥 Extract
      ↓
 🧹 Text Processing → 🤖 Current Agent Analysis (current session model; no external API by default)
      ↓                    ├─ Category + Tags
-     ↓                    ├─ 3-paragraph Summary (TL;DR→Detail→Implications)
-     ↓                    ├─ Chapters (title + timestamp + points)
-     ↓                    ├─ Highlights + Glossary + Rating
-     ↓                    └─ Flashcards + Deep Questions
+     ↓                    ├─ One evidence-backed central thesis
+     ↓                    ├─ Deduplicated core points + reasoning flow
+     ↓                    ├─ Important examples + limitations
+     ↓                    └─ Optional chapters / highlights / glossary / flashcards
      ↓
 📄 Hierarchical Markdown (Mermaid mindmap + all sections)
      ↓
@@ -106,19 +152,19 @@ URL → 🌐 Network Detect → 🔍 Platform Detect → 📥 Extract
 ```markdown
 # 视频标题
 
-## 📊 快速概览
-[3段层级总结]
-## 🧭 内容结构
-[mermaid mindmap]
-## 📑 章节分解
-### 📍 章节1 ⏱ 00:00 — 要点...
-### 📍 章节2 ⏱ 05:30 — 要点...
-## ⭐ 核心亮点
-## 📚 关键术语
-## 🃏 复习闪卡
-## 🤔 深度思考
-## 🤖 AI 分类
+## 核心论点
+{一个有转录证据和时间戳的中心结论}
+## 核心要点
+{去重后的重要观点及其依据}
+## 论证脉络
+{前提、推理与结论之间的关系}
+## 关键例子
+{帮助理解或应用的具体例子}
+## 条件与边界
+{结论成立条件和明确限制}
 ```
+
+后续章节、术语、亮点或闪卡按内容需要添加，不重复写一份摘要。字段与证据要求见 [`references/output-format.md`](references/output-format.md)。
 
 ---
 
@@ -162,8 +208,8 @@ learn-skill/
 | AI 分析入口 | 外部 API 串行调用 | **当前 agent 会话模型（主脚本不调用外部模型）** |
 | 章节分解 | ❌ | ✅ 带时间戳+要点 |
 | 思维导图 | ❌ | ✅ Mermaid |
-| 层级化总结 | ❌ | ✅ 3段式 |
-| 输出模板 | 平面 | **层级化** |
+| 总结结构 | 平面 | **中心论点 + 去重核心要点 + 论证脉络 + 关键例子与边界** |
+| 输出模板 | 平面 | **按证据和内容选择字段，避免重复摘要** |
 | 测试覆盖 | ❌ | ✅ 35 项 pytest |
 | 代码可维护性 | 单函数 200+ 行 | **7 个辅助函数** |
 
