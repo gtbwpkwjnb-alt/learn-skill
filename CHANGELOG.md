@@ -4,6 +4,24 @@ All notable changes to the learn skill.
 
 ---
 
+## [5.7.0] - 2026-12-17
+
+### Added
+- Structured video summaries centered on one thesis, with concise core points, argument flow, key examples, and limitations.
+- Transcript-grounded quote matching and duplicate filtering before Markdown assembly.
+
+### Changed
+- Reworked Map-Reduce prompts to preserve causal, procedural, conditional, and contrastive relationships across long transcripts.
+- Aligned the workflow, Markdown format reference, CLI arguments, and rendered sections around the structured summary.
+- Updated the skill entrypoint to progressively disclose the full workflow and moved the Chinese display name to `agents/openai.yaml`.
+
+### Fixed
+- Legacy summaries remain visible when a structured thesis object has no usable text.
+- YouTube share-link canonicalization now keeps the video ID before timestamp parameters.
+- Removed unsupported frontmatter fields and reference-only CLI flags.
+
+---
+
 ## [5.6.0] - 2026-07-25
 
 ### Added

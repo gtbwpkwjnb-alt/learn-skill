@@ -1,8 +1,8 @@
-# 知析 zhixi-learn v5.6.0
+# 知析 zhixi-learn v5.7.0
 
-> **Agent-Native Learning Pipeline.** Shared link or local media → link normalization → subtitle-first extraction or resilient transcription → keyframe OCR → evidence-first Map-Reduce-Verify → hierarchical knowledge card and knowledge base import.
+> **Agent-Native Learning Pipeline.** Shared link or local media → link normalization → subtitle-first extraction or resilient transcription → keyframe OCR → evidence-first Map-Reduce-Verify → concise, structured video notes and knowledge base import.
 >
-> **Agent 原生学习管道。** 分享文案或本地音视频 → 短链/推广参数清洗 → 字幕优先与可恢复转写 → 关键帧 OCR → 全文 Map-Reduce-Verify → 层级化知识卡片（章节、思维导图、亮点、术语、闪卡）→ Obsidian/思源导入。
+> **Agent 原生学习管道。** 分享文案或本地音视频 → 短链/推广参数清洗 → 字幕优先与可恢复转写 → 关键帧 OCR → 全文 Map-Reduce-Verify → 中心论点、核心要点、论证脉络、关键例子与边界 → Obsidian/思源导入。
 
 ---
 
@@ -31,8 +31,8 @@ pip install yt-dlp faster-whisper hearsay requests
 | 🔍 **8 平台支持** | 抖音 · TikTok · B站 · YouTube · 播客 · 微信 · 小红书 · 本地文件 |
 | 👤 **抖音主页批量学习** | 自动枚举 `/aweme/post` 分页、按作品 ID 去重并报告页面计数差异 |
 | 🔍 **中文界面 OCR** | PP-OCRv6（隔离环境）→ 旧 PaddleOCR → Tesseract |
-| 🏗 **当前 Agent 证据分析** | 全文分段 Map → Reduce 汇总 → 本地证据 Verify；技能激活后使用当前 agent 的会话模型，不依赖外部模型 API |
-| 📑 **层级化输出** | 章节分解 + Mermaid 思维导图 + 3段式总结 |
+| 🏗 **当前 Agent 证据分析** | 全文分段 Map → 重建主线与关系 → 去重压缩 → 本地引文核验；技能激活后使用当前 agent 的会话模型，不依赖外部模型 API |
+| 📑 **结构化总结** | 中心论点 + 核心要点 + 论证脉络；按需保留例子、边界与章节 |
 | 📤 **双知识库导入** | Obsidian（默认）+ 思源回退 + 本地 Markdown |
 | 📦 **可恢复任务** | SQLite 任务账本 + 工件清单 + 断点续传；成功导入后默认清理本地工件 |
 | 🔒 **安全边界** | 主脚本只做本地提取与证据保存，不读取或调用外部模型 API |

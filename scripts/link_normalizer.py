@@ -159,6 +159,9 @@ def canonicalize_url(url: str) -> tuple[str, tuple[str, ...]]:
         if path == "/watch":
             keep_keys = {"v", "t", "start", "list", "index"}
             query_items = [(key, value) for key, value in query_items if key in keep_keys]
+            query_items = [(key, value) for key, value in query_items if key == "v"] + [
+                (key, value) for key, value in query_items if key != "v"
+            ]
             return urlunsplit(("https", "www.youtube.com", "/watch", urlencode(query_items), "")), removed
 
     # Bilibili video URLs only need the video identity, page, and timestamp.

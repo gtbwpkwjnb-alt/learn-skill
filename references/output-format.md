@@ -22,10 +22,7 @@
     └── ocr.txt
 ```
 
-**注意**：
-- 原始转录仅用于 AI 分析，不进入最终主题-日期 Markdown
-- 若以降级模式运行（缺 tesseract/scenedetect），在最终文件顶部标注 🟡 Degraded Mode
-- 若用了 playwright 兜底（绕过 yt-dlp），在最终文件标注提取方式
+**注意**：原始转录仅用于 AI 分析，不进入最终主题-日期 Markdown。提取日志保留降级和回退方式；当前 Markdown 组装器不输出这些运行状态字段。
 
 ---
 
@@ -43,113 +40,30 @@ tags: [{tags_yaml}]
 category: "{category}"
 rating: {rating}
 related: [{related_notes_yaml}]
-cover_image: "{cover_image}"
-extraction_method: "{yt-dlp | playwright | hybrid}"
-degraded_mode: "{none | no_ocr | no_frames | no_ocr_frames}"
 ---
-
-![]({cover_image})
 
 # {title}
 
 ## 📋 Metadata / 元数据
 ...
 
-## ⚙ Extraction Info / 提取信息
-- **Method / 方式**: {yt-dlp / playwright / hybrid}
-- **Status / 状态**: {full / degraded}
-- **Missing / 缺失**: {tesseract, scenedetect, ...}
-
-## 一句话总览
-{one_sentence_summary}
+## 核心论点
+{central_thesis.text}
+> 证据：[{central_thesis.timestamp}] {central_thesis.evidence}
 
 ## 核心要点
-1. {main_point_1}
-2. {main_point_2}
-...
+{core_points}
 
-## 主要人物/主体与背景
-| 主体 | 身份/角色 | 背景 | 证据 |
-|---|---|---|---|
-| {entity} | {role} | {context} | [{time}] {quote} |
+## 论证脉络
+{logic_flow}
 
-## 产品、事件或概念机制
-{mechanism}
+## 关键例子
+{examples}
 
-## 工具/资源与使用原因
-| 工具/资源 | 用途 | 为什么使用 | 证据 |
-|---|---|---|---|
-| {tool} | {purpose} | {why} | [{time}] {quote} |
+## 条件与边界
+{limitations}
 
-## 过程与章节
-### [{MM:SS}] {chapter_title}
-**做了什么**：{step}
-**为什么此时做**：{why}
-**结果**：{result}
-**证据**：{quote}
-
-## 方法论与商机/问题发现路径
-| 信号/原则 | 观察 | 可推断 | 不能推断 | 证据 |
-|---|---|---|---|---|
-| {signal} | {observation} | {inference} | {boundary} | {quote} |
-
-## 结果数据与含义
-| 指标 | 数值 | 内容中的含义 | 状态 | 证据 |
-|---|---|---|---|---|
-| {metric} | {value} | {meaning} | verified/source_claim/unavailable | {quote} |
-
-## 可复用行动清单
-1. {action_with_precondition}
-2. {action_with_precondition}
-
-## 💡 AI Summary / AI 总结
-{summary}
-
-## ⭐ Highlights / 内容亮点
-- **[MM:SS]** 核心要点描述 + 原因/机制说明
-- **[MM:SS]** 另一个要点 + 背景解释
-
-## 🤔 Deep Thinking / 深度思考
-**Q1:** 深入问题？
-**A1:** 深度答案
-
-## 📚 Glossary / 术语解释
-- **术语名**: 定义说明
-
-## 🌟 Rating / 内容评分
-| Dimension / 维度 | Score / 分数 |
-|---|---|
-| 信息密度 | 4.0 |
-| 实用价值 | 4.5 |
-| 清晰度 | 4.0 |
-
-> AI 自动评分（1-5 星）/ 你的评分: _____ / 5
-
-## 🤖 AI Classification / AI 分类
-- **Category / 主题**: ...
-- **Tags / 标签**: #tag1 #tag2 ...
-
-## 🧭 Knowledge Graph / 知识图谱
-```mermaid
-graph LR
-  A["当前标题"] -->|tag| B["相关笔记"]
-  A -->|tag| C["历史笔记"]
-```
-
-## 🖼 Chapter Summary / 章节总结
-### [MM:SS] 🧩 章节标题
-![截图](frames/scene_001.jpg)
-一段完整解释（50-150字），包含核心论点、类比/案例、定位...
-
-## 🃏 Flashcards / 闪卡
-...
-
-## 来源、证据矩阵与待核验项
-- **来源**：{source_url}
-- **原始证据**：`transcript.txt`、`transcript.srt`、关键帧/OCR
-- **已支持主张**：{verified_claims}
-- **来源声称但未独立核验**：{source_claims}
-- **待核验/缺口**：{evidence_gaps}
+核心论点就是唯一摘要，不另设重复的摘要段。以上核心内容均应有时间戳和原文证据。后续章节只在原视频实际包含且对理解或复用有帮助时添加；缺失字段省略，不写“未提及”占位内容。组装器目前支持的可选扩展为亮点、深度思考、术语、章节、闪卡。
 ```
 
 ---
@@ -159,10 +73,11 @@ graph LR
 ```bash
 python scripts/assemble_md.py \
   --title "<标题>" --url "<链接>" --platform "<平台>" \
-  --cover-image "<封面图URL>" \
   --author "<作者>" --duration "<时长>" \
   --category "<分类>" --tags "<tag1>,<tag2>" \
-  --summary "<AI总结文本>" \
+  --central-thesis '<中心论点JSON>' --core-points '<核心要点JSON>' \
+  --logic-flow '<论证关系JSON>' --examples '<关键例子JSON>' --limitations '<边界JSON>' \
+  --transcript-file "<任务目录>/transcript.txt" \
   --highlights '<亮点JSON>' \
   --deep-thinking '<深度思考JSON>' \
   --glossary '<术语JSON>' \
@@ -170,6 +85,5 @@ python scripts/assemble_md.py \
   --chapters '<章节JSON>' \
   --related-notes '<相关笔记JSON>' \
   --flashcards '<闪卡JSON>' \
-  --degraded-mode '<降级标注: 无OCR/无关键帧>' \
   --out "learn-output/<slug>/<内容主题>-<YYYY-MM-DD>.md"
 ```

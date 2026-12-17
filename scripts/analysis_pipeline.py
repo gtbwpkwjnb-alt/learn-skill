@@ -80,24 +80,52 @@ def _normalize_evidence(value: str) -> str:
 
 
 def verify_analysis_payload(payload: dict[str, Any], transcript: str) -> tuple[dict[str, Any], dict[str, Any]]:
-    """Keep only list items whose evidence quote is present in the source."""
+    """Match evidence quotes to a transcript; this does not verify semantics or timestamps."""
     verified = deepcopy(payload)
     source = _normalize_evidence(transcript)
-    report: dict[str, Any] = {"verified": {}, "rejected": {}}
+    report: dict[str, Any] = {"verified": {}, "rejected": {}, "duplicates": {}}
 
-    for field in ("highlights", "glossary", "chapters", "flashcards", "deep_questions"):
+    thesis = payload.get("central_thesis")
+    if isinstance(thesis, dict):
+        evidence = _normalize_evidence(str(thesis.get("evidence", "")))
+        if evidence and evidence in source:
+            verified["central_thesis"] = thesis
+            report["verified"]["central_thesis"] = 1
+            report["rejected"]["central_thesis"] = 0
+        else:
+            verified["central_thesis"] = None
+            report["verified"]["central_thesis"] = 0
+            report["rejected"]["central_thesis"] = 1
+
+    fields = (
+        "core_points", "logic_flow", "examples", "limitations",
+        "highlights", "glossary", "chapters", "flashcards", "deep_thinking",
+    )
+    for field in fields:
         items = payload.get(field, []) or []
         kept: list[dict[str, Any]] = []
         rejected: list[dict[str, Any]] = []
+        seen: set[str] = set()
+        duplicates = 0
         for item in items:
             if not isinstance(item, dict):
                 continue
             evidence = _normalize_evidence(str(item.get("evidence", "")))
             if evidence and evidence in source:
+                if field == "logic_flow":
+                    claim = _normalize_evidence(" ".join(str(item.get(key, "")) for key in ("from", "relation", "to")))
+                else:
+                    claim = _normalize_evidence(str(item.get("text") or item.get("claim") or item.get("term") or ""))
+                identity = claim or evidence
+                if identity in seen:
+                    duplicates += 1
+                    continue
+                seen.add(identity)
                 kept.append(item)
             else:
                 rejected.append(item)
         verified[field] = kept
         report["verified"][field] = len(kept)
         report["rejected"][field] = len(rejected)
+        report["duplicates"][field] = duplicates
     return verified, report

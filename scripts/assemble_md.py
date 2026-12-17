@@ -31,6 +31,11 @@ from pathlib import Path
 from datetime import datetime
 from typing import Optional, Dict, List, Any
 
+try:
+    from .analysis_pipeline import verify_analysis_payload
+except ImportError:  # direct script execution
+    from analysis_pipeline import verify_analysis_payload
+
 
 # ── Section Templates / 各区域模板 ────────────────────────────────────────────
 
@@ -61,7 +66,17 @@ pipeline_version: "{pipeline_version}"
 
 {classification_section}
 
+{thesis_section}
+
 {summary_section}
+
+{core_points_section}
+
+{logic_flow_section}
+
+{examples_section}
+
+{limitations_section}
 
 {highlights_section}
 
@@ -88,6 +103,32 @@ CLASSIFICATION_TEMPLATE = """## 🤖 AI Classification / AI 分类
 SUMMARY_TEMPLATE = """## 💡 AI Summary / AI 总结
 
 {summary}
+"""
+
+THESIS_TEMPLATE = """## 核心论点
+
+{text}
+{evidence}
+"""
+
+CORE_POINTS_TEMPLATE = """## 核心要点
+
+{points}
+"""
+
+LOGIC_FLOW_TEMPLATE = """## 论证脉络
+
+{relations}
+"""
+
+EXAMPLES_TEMPLATE = """## 关键例子
+
+{examples}
+"""
+
+LIMITATIONS_TEMPLATE = """## 条件与边界
+
+{limitations}
 """
 
 HIGHLIGHTS_TEMPLATE = """## ⭐ Highlights / 内容亮点
@@ -181,6 +222,11 @@ def assemble(
     author: str = "",
     duration: str = "",
     summary: str = "",
+    central_thesis: Optional[Dict[str, str]] = None,
+    core_points: Optional[List[Dict[str, str]]] = None,
+    logic_flow: Optional[List[Dict[str, str]]] = None,
+    examples: Optional[List[Dict[str, str]]] = None,
+    limitations: Optional[List[Dict[str, str]]] = None,
     highlights: Optional[List[Dict[str, str]]] = None,
     deep_thinking: Optional[List[Dict[str, str]]] = None,
     glossary: Optional[List[Dict[str, str]]] = None,
@@ -207,6 +253,11 @@ def assemble(
         author: 作者
         duration: 时长
         summary: AI 总结文本
+        central_thesis: 中心论点及证据
+        core_points: 经过去重的核心主张
+        logic_flow: 主张之间的因果、顺序、条件或对比关系
+        examples: 解释核心主张的例子
+        limitations: 内容明确给出的条件与边界
         highlights: 亮点列表 [{"time": "05:07", "text": "..."}, ...]
         deep_thinking: 深度思考列表 [{"q": "...", "a": "..."}, ...]
         glossary: 术语列表 [{"term": "...", "definition": "..."}, ...]
@@ -253,7 +304,50 @@ def assemble(
     )
 
     # ── AI summary section ──
-    summary_section = SUMMARY_TEMPLATE.format(summary=summary) if summary else ""
+    # The central thesis is the canonical summary; keep legacy --summary only
+    # for callers that have not migrated to the structured thesis field.
+    has_thesis_text = bool(central_thesis and str(central_thesis.get("text", "")).strip())
+    summary_section = SUMMARY_TEMPLATE.format(summary=summary) if summary and not has_thesis_text else ""
+
+    thesis_section = ""
+    if has_thesis_text:
+        evidence = central_thesis.get("evidence", "")
+        timestamp = central_thesis.get("timestamp", "")
+        evidence_line = f"> 证据：{'[' + timestamp + '] ' if timestamp else ''}{evidence}" if evidence else ""
+        thesis_section = THESIS_TEMPLATE.format(text=central_thesis["text"], evidence=evidence_line)
+
+    core_points_section = ""
+    if core_points:
+        lines = []
+        for point in core_points:
+            label = point.get("contribution", "")
+            lines.append(f"- {point.get('text', '')}" + (f"（{label}）" if label else ""))
+            if point.get("evidence"):
+                timestamp = point.get("timestamp", "")
+                lines.append(f"  > 证据：{'[' + timestamp + '] ' if timestamp else ''}{point['evidence']}")
+        core_points_section = CORE_POINTS_TEMPLATE.format(points="\n".join(lines))
+
+    logic_flow_section = ""
+    if logic_flow:
+        lines = []
+        for relation in logic_flow:
+            lines.append(f"- {relation.get('from', '')} —{relation.get('relation', 'relates to')}→ {relation.get('to', '')}")
+            if relation.get("evidence"):
+                timestamp = relation.get("timestamp", "")
+                lines.append(f"  > 证据：{'[' + timestamp + '] ' if timestamp else ''}{relation['evidence']}")
+        logic_flow_section = LOGIC_FLOW_TEMPLATE.format(relations="\n".join(lines))
+
+    def render_evidence_items(items: Optional[List[Dict[str, str]]]) -> str:
+        lines = []
+        for item in items or []:
+            lines.append(f"- {item.get('text', '')}")
+            if item.get("evidence"):
+                timestamp = item.get("timestamp", "")
+                lines.append(f"  > 证据：{'[' + timestamp + '] ' if timestamp else ''}{item['evidence']}")
+        return "\n".join(lines)
+
+    examples_section = EXAMPLES_TEMPLATE.format(examples=render_evidence_items(examples)) if examples else ""
+    limitations_section = LIMITATIONS_TEMPLATE.format(limitations=render_evidence_items(limitations)) if limitations else ""
 
     # ── Highlights section ──
     highlights_section = ""
@@ -383,7 +477,12 @@ def assemble(
         task_id=task_id,
         pipeline_version=pipeline_version,
         classification_section=classification_section,
+        thesis_section=thesis_section,
         summary_section=summary_section,
+        core_points_section=core_points_section,
+        logic_flow_section=logic_flow_section,
+        examples_section=examples_section,
+        limitations_section=limitations_section,
         highlights_section=highlights_section,
         deep_thinking_section=deep_thinking_section,
         glossary_section=glossary_section,
@@ -424,6 +523,11 @@ def main():
     parser.add_argument("--category", default="未分类", help="AI 分类")
     parser.add_argument("--tags", default="", help="标签 (逗号分隔)")
     parser.add_argument("--summary", default="", help="AI 总结文本")
+    parser.add_argument("--central-thesis", default="", help="中心论点 JSON 对象")
+    parser.add_argument("--core-points", default="", help="核心要点 JSON 数组")
+    parser.add_argument("--logic-flow", default="", help="论证脉络 JSON 数组")
+    parser.add_argument("--examples", default="", help="关键例子 JSON 数组")
+    parser.add_argument("--limitations", default="", help="条件与边界 JSON 数组")
     parser.add_argument("--rating", default="", help="AI 评分 (如 4.5)")
 
     # JSON complex args / 复杂参数以 JSON 字符串传入
@@ -456,12 +560,48 @@ def main():
     deep_thinking = _parse_json_arg(args.deep_thinking, "深度思考") if args.deep_thinking else None
     glossary = _parse_json_arg(args.glossary, "术语") if args.glossary else None
     chapters = _parse_json_arg(args.chapters, "章节总结") if args.chapters else None
+    central_thesis = _parse_json_arg(args.central_thesis, "中心论点") if args.central_thesis else None
+    core_points = _parse_json_arg(args.core_points, "核心要点") if args.core_points else None
+    logic_flow = _parse_json_arg(args.logic_flow, "论证脉络") if args.logic_flow else None
+    examples = _parse_json_arg(args.examples, "关键例子") if args.examples else None
+    limitations = _parse_json_arg(args.limitations, "条件与边界") if args.limitations else None
     related_notes = _parse_json_arg(args.related_notes, "相关笔记") if args.related_notes else None
+    flashcards = _parse_json_arg(args.flashcards, "闪卡") if args.flashcards else None
+    if args.flashcards_file:
+        flashcards = json.loads(Path(args.flashcards_file).read_text(encoding="utf-8"))
 
-    # 解析闪卡
-    flashcards = None
-    if args.flashcards:
-        flashcards = _parse_json_arg(args.flashcards, "闪卡")
+    transcript_text = args.transcript or ""
+    if args.transcript_file:
+        transcript_text = Path(args.transcript_file).read_text(encoding="utf-8")
+
+    # Match emitted evidence quotes against the source transcript when available.
+    if transcript_text:
+        analysis_payload = {
+            "central_thesis": central_thesis,
+            "core_points": core_points,
+            "logic_flow": logic_flow,
+            "examples": examples,
+            "limitations": limitations,
+            "highlights": highlights,
+            "deep_thinking": deep_thinking,
+            "glossary": glossary,
+            "chapters": chapters,
+            "flashcards": flashcards,
+        }
+        analysis_payload, verification_report = verify_analysis_payload(analysis_payload, transcript_text)
+        central_thesis = analysis_payload.get("central_thesis")
+        core_points = analysis_payload.get("core_points")
+        logic_flow = analysis_payload.get("logic_flow")
+        examples = analysis_payload.get("examples")
+        limitations = analysis_payload.get("limitations")
+        highlights = analysis_payload.get("highlights")
+        deep_thinking = analysis_payload.get("deep_thinking")
+        glossary = analysis_payload.get("glossary")
+        chapters = analysis_payload.get("chapters")
+        flashcards = analysis_payload.get("flashcards")
+        print(f"引文匹配：{verification_report}", file=sys.stderr)
+    else:
+        print("⚠ 未提供转录，跳过引文匹配；请人工核验输出证据。", file=sys.stderr)
 
     md = assemble(
         title=args.title,
@@ -474,6 +614,11 @@ def main():
         author=args.author,
         duration=args.duration,
         summary=args.summary,
+        central_thesis=central_thesis,
+        core_points=core_points,
+        logic_flow=logic_flow,
+        examples=examples,
+        limitations=limitations,
         highlights=highlights,
         deep_thinking=deep_thinking,
         glossary=glossary,
