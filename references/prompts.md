@@ -1,6 +1,6 @@
-# AI 分析提示词 v5.4.0
+# AI 分析提示词
 
-> zhixi-learn v5.7.0 AI 综合分析提示词（Map-Reduce-Verify 三段式）。参见 SKILL.md「执行流程」。
+> zhixi-learn v5.8.0 AI 综合分析提示词（Map-Reduce-Verify 三段式）。参见 SKILL.md「执行流程」。
 
 ---
 
@@ -54,12 +54,14 @@
   "category": "主题分类（具体，如'机器学习'非'科技'）",
   "tags": ["标签1", "标签2", "标签3"],
   "central_thesis": {"text": "用一两句回答作者的核心主张及其理由；它就是笔记摘要，不另写重复摘要", "evidence": "原文依据", "timestamp": "MM:SS"},
-  "core_points": [{"text": "不可再删的关键主张；按内容复杂度保留 3-8 条，简单视频可更少", "contribution": "reason|cause|effect|step|condition|contrast|example|limit", "evidence": "原文依据", "timestamp": "MM:SS"}],
+  "core_points": [{"text": "不可再删的关键主张；论述类通常 3-8 条，榜单和步骤另行逐项保留", "contribution": "reason|cause|effect|step|condition|contrast|example|limit", "evidence": "原文依据", "timestamp": "MM:SS"}],
   "logic_flow": [{"from": "前提或原因", "relation": "supports|causes|precedes|depends_on|contrasts_with", "to": "结论或结果", "evidence": "原文依据", "timestamp": "MM:SS"}],
   "examples": [{"text": "例子说明了什么（必要时在正文中点出对应主张）", "evidence": "原文依据", "timestamp": "MM:SS"}],
   "limitations": [{"text": "条件、范围、反例或未解决问题", "evidence": "原文依据", "timestamp": "MM:SS"}]
 }
 ```
+
+榜单与盘点优先检查报幕、改口、留白及片尾，参见 [视频证据](video-evidence.md)。不要用主题压缩丢掉具体条目。保留讲者为什么选择它、相邻项之间的过渡及可复用的阅读或写作方法。
 
 中心论点是唯一摘要。核心要点按信息密度控制数量，保留理解主线所需的理由、步骤、条件和结论；避免同一内容在论点、要点、关系和扩展栏目重复展开。
 

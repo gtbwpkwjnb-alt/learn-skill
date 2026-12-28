@@ -11,6 +11,12 @@ import sys
 import time
 from pathlib import Path
 
+def author_from_description(description: str) -> str:
+    """Use only the platform-generated attribution, never a hashtag or comment."""
+    match = re.search(r" - ([^\r\n]{1,60}?)于\d{8}发布在抖音(?:[，。,\s]|$)", description)
+    return match[1].strip() if match else ""
+
+
 def extract_video(url: str, output_dir: Path) -> dict:
     """Navigate to Douyin video, intercept network, extract metadata and video URL."""
     from playwright.sync_api import sync_playwright
@@ -21,7 +27,10 @@ def extract_video(url: str, output_dir: Path) -> dict:
     page_content = None
     
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
+        try:
+            browser = p.chromium.launch(channel="msedge", headless=True)
+        except Exception:
+            browser = p.chromium.launch(headless=True)
         context = browser.new_context(
             user_agent=(
                 "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -40,7 +49,7 @@ def extract_video(url: str, output_dir: Path) -> dict:
             if "video" in ctype and any(t in ctype for t in ["mp4", "mpeg"]):
                 if url_r not in found_urls:
                     found_urls.append(url_r)
-                    print(f"[VIDEO] {response.status} {url_r} ({ctype})")
+                    print(f"[VIDEO] {response.status} ({ctype})")
             # Douyin VOD URLs do not consistently expose a .mp4 suffix or a
             # video content type, so keep its video stream endpoints as well.
             if (
@@ -48,7 +57,7 @@ def extract_video(url: str, output_dir: Path) -> dict:
                 or "douyinvod.com" in url_r
             ) and url_r not in found_urls:
                 found_urls.append(url_r)
-                print(f"[MP4] {url_r}")
+                print("[MP4] media candidate")
 
         page.on("response", on_response)
 
@@ -125,7 +134,7 @@ def extract_video(url: str, output_dir: Path) -> dict:
                     : '';
                 return {
                     title: meta('meta[property="og:title"]') || jsonLd.name || '',
-                    description: meta('meta[property="og:description"]') || jsonLd.description || '',
+                    description: meta('meta[property="og:description"]') || meta('meta[name="description"]') || jsonLd.description || '',
                     author: text('[data-e2e="video-author-name"]') ||
                             text('[data-e2e="user-title"]') ||
                             text('.account-name') ||
@@ -139,7 +148,7 @@ def extract_video(url: str, output_dir: Path) -> dict:
         # Collect metadata
         metadata = {
             "title": page_metadata.get("title") or title,
-            "author": page_metadata.get("author") or "",
+            "author": page_metadata.get("author") or author_from_description(page_metadata.get("description") or ""),
             "description": page_metadata.get("description") or "",
             "url": current_url,
             "video_urls": found_urls,
@@ -174,7 +183,7 @@ def download_video(url: str, output_path: Path) -> bool:
     """Download video using yt-dlp or requests."""
     import requests as req
 
-    print(f"Downloading {url} to {output_path}...")
+    print(f"Downloading media to {output_path}...")
     headers = {
         "User-Agent": (
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
@@ -196,7 +205,7 @@ def download_video(url: str, output_path: Path) -> bool:
         print(f"Downloaded {total / 1024 / 1024:.1f} MB")
         return True
     except Exception as e:
-        print(f"Download failed: {e}")
+        print(f"Download failed: {type(e).__name__}")
         return False
 
 

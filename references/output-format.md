@@ -26,6 +26,8 @@
 
 ---
 
+视频证据模式使用 `--video-evidence` 指定本次 evidence.json。有连续名次的榜单用 `--ranking-file` 补充逐项核对表，格式见 [视频证据与笔记组装](video-evidence.md)。表中时间为证据出现位置，可能晚于该段开头。读图和 OCR 均需对照原图，不能把自动转写当作校勘本。
+
 ## Markdown 模板（主题-日期.md）
 
 ```markdown

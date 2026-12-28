@@ -1,4 +1,4 @@
-# 知析 zhixi-learn v5.7.0
+# 知析 zhixi-learn v5.8.0
 
 > **Agent-Native Learning Pipeline.** Shared link or local media → link normalization → subtitle-first extraction or resilient transcription → keyframe OCR → evidence-first Map-Reduce-Verify → concise, structured video notes and knowledge base import.
 >
@@ -22,7 +22,7 @@ git clone https://github.com/gtbwpkwjnb-alt/learn-skill.git "$env:USERPROFILE\.a
 dsh plugin --profile web add github:gtbwpkwjnb-alt/learn-skill
 ```
 
-安装后重启对应 Agent / dsh web，再发送抖音或 B 站分享链接即可触发。也可以从 [GitHub Release 下载 learn-skill-v5.7.0.zip](https://github.com/gtbwpkwjnb-alt/learn-skill/releases/download/v5.7.0/learn-skill-v5.7.0.zip)，手动解压到技能目录。
+安装后重启对应 Agent / dsh web，再发送抖音或 B 站分享链接即可触发。也可以从 [GitHub Release 下载 learn-skill-v5.8.0.zip](https://github.com/gtbwpkwjnb-alt/learn-skill/releases/download/v5.8.0/learn-skill-v5.8.0.zip)，手动解压到技能目录。
 
 ### 30 秒看懂输入和结果
 
@@ -57,8 +57,16 @@ dsh plugin --profile web add github:gtbwpkwjnb-alt/learn-skill
 ```bash
 git clone https://github.com/gtbwpkwjnb-alt/learn-skill.git
 cd learn-skill
-pip install yt-dlp faster-whisper hearsay requests
+pip install yt-dlp faster-whisper hearsay requests playwright
 ```
+
+### 视频证据与榜单
+
+发送“深度学习这条视频，按原顺序核对每一项，保留理由与片尾说明”。本地视频也可运行 `python zhixi-learn.py "video.mp4" --frames --no-import`。程序生成转录与证据，宿主 Agent 复核后组装笔记，只有明确要求才导入知识库。
+
+- 需 FFmpeg 和 FFprobe。本地转写使用已有 faster-whisper 权重，默认优先 medium，其次 base。线上 Playwright 回退需 Edge 或 Chromium。
+- 可选 Tesseract（chi_sim、eng）和带有 rea-video 的隔离环境。将解释器绝对路径填入本地 `.env` 的 `LEARN_REA_PYTHON`。没有拆片环境时按时间抽样。
+- [视频证据与笔记组装](references/video-evidence.md) 介绍了关键帧、逐条引文、榜单留白和校验边界。
 
 ### 系统依赖
 

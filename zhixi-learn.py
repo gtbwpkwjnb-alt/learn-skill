@@ -645,7 +645,7 @@ def _write_timestamped_transcript(out_dir: Path, segments: List[Tuple[float, flo
     cleaned = [(float(start), float(end), text.strip()) for start, end, text in segments if text.strip()]
     transcript_path = out_dir / "transcript.txt"
     transcript_path.write_text(
-        "\n".join(f"[{_format_duration(int(start))}] {text}" for start, _end, text in cleaned),
+        "\n".join(f"[{_format_duration(int(start)) or '00:00'}] {text}" for start, _end, text in cleaned),
         encoding="utf-8",
     )
     (out_dir / "transcript.json").write_text(
@@ -678,13 +678,18 @@ def _whisper_fallback(video_path: Path, out_dir: Path) -> Optional[Path]:
         audio_path = out_dir / "audio.wav"
         subprocess.run(
             ["ffmpeg", "-y", "-i", str(video_path), "-ar", "16000", "-ac", "1", "-vn", str(audio_path)],
-            capture_output=True, text=True, timeout=TIMEOUT_WHISPER,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=TIMEOUT_WHISPER,
         )
         if not audio_path.exists():
             return None
-        model = WhisperModel("base", device="auto", compute_type="auto")
-        segments_iter, _info = model.transcribe(str(audio_path))
-        segments = [(float(seg.start), float(seg.end), seg.text.strip()) for seg in segments_iter]
+        from scripts.video_evidence import transcribe
+        try:
+            segments = transcribe(audio_path)
+        except RuntimeError:
+            # Retain the online provider's previous base-model fallback on a fresh install.
+            model = WhisperModel("base", device="auto", compute_type="auto")
+            segments_iter, _info = model.transcribe(str(audio_path))
+            segments = [(float(seg.start), float(seg.end), seg.text.strip()) for seg in segments_iter]
         transcript_path = _write_timestamped_transcript(out_dir, segments)
         print(f"  ✅ Whisper 兜底转写完成 ({len(segments)} 段)")
         return transcript_path
@@ -1280,7 +1285,7 @@ def _playwright_fallback_douyin(url: str, out_dir: Path, with_frames: bool = Fal
                     merge = subprocess.run(
                         ["ffmpeg", "-y", "-i", str(video_path), "-i", str(audio_path),
                          "-c", "copy", "-map", "0:v:0", "-map", "1:a:0", str(merged_path)],
-                        capture_output=True, text=True, timeout=TIMEOUT_WHISPER,
+                        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=TIMEOUT_WHISPER,
                     )
                     if merge.returncode == 0 and merged_path.exists() and merged_path.stat().st_size >= 1024:
                         media_path = merged_path
@@ -1352,7 +1357,7 @@ def _whisper_fallback_douyin(url: str, out_dir: Path) -> Optional[Path]:
         audio_path = target_dir / "audio.wav"
         subprocess.run(
             ["ffmpeg", "-y", "-i", str(video_path), "-ar", "16000", "-ac", "1", "-vn", str(audio_path)],
-            capture_output=True, text=True, timeout=TIMEOUT_WHISPER,
+            capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=TIMEOUT_WHISPER,
         )
         transcript_path = _whisper_fallback(video_path, target_dir)
 
@@ -1528,6 +1533,39 @@ def expand_douyin_profiles(
 # Main / 主流程
 # ═══════════════════════════════════════════════════════════════════════════
 
+def local_video(video, task_dir, with_frames):
+    from scripts.video_evidence import build, probe, transcribe
+    source = probe(video)
+    if source is None:
+        return run_hearsay(str(video), task_dir, is_local=True), None
+    duration, audio = source
+    warnings, segments = [], []
+    if audio:
+        try:
+            segments = transcribe(video)
+        except (ImportError, RuntimeError, OSError, ValueError) as exc:
+            warnings.append(f"本地语音转写失败 {type(exc).__name__}")
+    transcript = _write_timestamped_transcript(task_dir, segments)
+    evidence = None
+    if with_frames or not segments:
+        try:
+            evidence = build(video, task_dir, task_dir / "transcript.json" if segments else None, warnings)
+        except Exception as exc:
+            if not segments:
+                raise
+            warnings.append(f"画面提取失败，保留转录 {type(exc).__name__}")
+    summary = task_dir / "summary.md"
+    lines = [f"# {video.name}", f"时长 {duration:.3f} 秒，转录 {len(segments)} 段", *warnings]
+    if evidence:
+        lines.append(f"[证据索引]({evidence.parent.name}/证据索引.md)")
+    elif segments:
+        lines.append(f"[转录]({transcript.name})")
+    else:
+        raise RuntimeError("缺少可用证据")
+    summary.write_text("\n\n".join(lines), encoding="utf-8")
+    return summary, evidence
+
+
 def process_single(raw_input: str, env: NetworkEnv, out_dir: Path,
                    with_frames: bool = False, no_import: bool = False,
                    extract_only: bool = False, resolve_short_links: bool = True,
@@ -1552,7 +1590,7 @@ def process_single(raw_input: str, env: NetworkEnv, out_dir: Path,
     task_id = hashlib.md5(task_seed.encode()).hexdigest()[:12]
     consecutive_failures = 0  # 同一 URL 连续失败计数
 
-    platform = detect_platform(url)
+    platform = "local" if link.is_local_path else detect_platform(url)
     if not platform:
         print(f"❌ 无法识别平台: {url}")
         return False
@@ -1565,13 +1603,26 @@ def process_single(raw_input: str, env: NetworkEnv, out_dir: Path,
     if status == "need_browser":
         print(f"❌ {platform} 需要浏览器（Edge/Chrome）→ 当前不可用，请安装 Edge 或 Chrome")
         return False
+    is_video = platform == "local" and Path(url).suffix.lower() in {".mp4", ".mkv", ".mov", ".avi", ".webm"}
     if skill_state:
         missing = skill_state.missing_required(platform)
+        if is_video:
+            missing = [m for m in missing if m != "faster-whisper"]
         if missing:
             print(f"❌ 必要依赖缺失: {', '.join(missing)}")
             return False
 
     task_store = TaskStore(out_dir)
+    if is_video:
+        from scripts.video_evidence import sha
+        previous = task_store.get(task_id)
+        if not Path(url).is_file():
+            print("本地视频不存在")
+            return False
+        source_hash = sha(Path(url))
+        if previous and previous.metadata.get("video_sha256") not in (None, source_hash):
+            print("同路径视频内容已改变，请使用 --relearn 创建新批次")
+            return False
     task = task_store.create_or_resume(
         task_id=task_id, raw_input=raw_input, canonical_url=url, platform=platform,
         metadata={"link_normalization": link.to_dict(), "relearn": relearn},
@@ -1584,7 +1635,10 @@ def process_single(raw_input: str, env: NetworkEnv, out_dir: Path,
 
     task_dir = task_store.task_dir(task_id)
     douyin_provider = DouyinProvider()
-    task_store.transition(task_id, TaskStage.NORMALIZED, data={"task_dir": str(task_dir)})
+    initial = {"task_dir": str(task_dir)}
+    if is_video:
+        initial["video_sha256"] = source_hash
+    task_store.transition(task_id, TaskStage.NORMALIZED, data=initial)
     if douyin_provider.supports(platform):
         douyin_provider.write_source_manifest(
             task_dir, raw_input=raw_input, canonical_url=url, normalized_link=link.to_dict(),
@@ -1607,8 +1661,23 @@ def process_single(raw_input: str, env: NetworkEnv, out_dir: Path,
     resumed_summary_value = str(task.metadata.get("summary_path", "") or "")
     resumed_summary = Path(resumed_summary_value) if resumed_summary_value else None
     md_path = resumed_summary if resumed_summary and resumed_summary.is_file() else None
+    evidence = None
     if md_path:
-        print(f"  ↩ 复用已有提取工件: {md_path}")
+        saved = task.metadata.get("video_evidence")
+        if saved and Path(saved).is_file():
+            evidence = Path(saved)
+        if is_video and ((with_frames and not evidence) or not (md_path.parent / "transcript.json").exists()):
+            md_path = None
+        elif is_video and evidence:
+            try:
+                pack = json.loads(evidence.read_text(encoding="utf8"))
+                if (pack["sha256"] != source_hash or not evidence.with_name("证据索引.md").exists()
+                        or any(not (evidence.parent / item["image"]).exists() for item in pack["visual"])):
+                    md_path = evidence = None
+            except (KeyError, OSError, ValueError):
+                md_path = evidence = None
+        if md_path:
+            print(f"  ↩ 复用已有提取工件: {md_path}")
     try:
         if not md_path and platform in ("douyin", "tiktok"):
             if skill_state:
@@ -1621,7 +1690,7 @@ def process_single(raw_input: str, env: NetworkEnv, out_dir: Path,
                     error=extraction_error, cookie_issue=cookie_issue,
                 )
                 if md_path and extraction_method == "playwright_intercept":
-                    print("  ✅ yt-dlp 受 Cookie 限制，Playwright 媒体捕获成功")
+                    print("  ✅ Playwright 媒体捕获成功")
             else:
                 md_path = run_douyin(url, task_dir, with_frames)
             # 抖音兜底：如果 extract_douyin 失败，用 yt-dlp + whisper 直接下载
@@ -1640,6 +1709,8 @@ def process_single(raw_input: str, env: NetworkEnv, out_dir: Path,
         elif not md_path and platform in ("wechat", "xiaohongshu"):
             print(f"❌ {platform} 需要浏览器（Edge/Chrome），请安装后重试")
             return False
+        elif not md_path and is_video:
+            md_path, evidence = local_video(Path(url), task_dir, with_frames)
         elif not md_path and platform in ("podcast", "local"):
             md_path = run_hearsay(url, task_dir, is_local=(platform == "local"))
     except Exception as e:
@@ -1654,6 +1725,26 @@ def process_single(raw_input: str, env: NetworkEnv, out_dir: Path,
 
     save_progress(task_id, "extracted", {"output": str(md_path)})
     artifact_data = {"summary_path": str(md_path)}
+    if with_frames and not evidence and platform in {"douyin", "tiktok", "bilibili"}:
+        folder = md_path.parent
+        media = next((folder / n for n in ("merged.mp4", "video.mp4") if (folder / n).is_file()), None)
+        if not media:
+            videos = list(folder.glob("*.mp4"))
+            if len(videos) == 1 and videos[0].name != "audio_source.mp4":
+                media = videos[0]
+        captions = next((folder / n for n in ("transcript.json", "transcript.srt")
+                         if (folder / n).is_file() and (folder / n).stat().st_size), None)
+        if media:
+            try:
+                from scripts.video_evidence import build
+                evidence = build(media, folder, captions)
+            except Exception as exc:
+                print(f"⚠ 额外镜头证据不可用，保留原提取结果 {type(exc).__name__}")
+        else:
+            print("⚠ 未定位同目录视频，保留原提取结果")
+    if evidence:
+        artifact_data["video_evidence"] = str(evidence)
+        print("逐段核对", evidence.with_name("证据索引.md"))
     if douyin_provider.supports(platform):
         artifact_data["artifacts"] = douyin_provider.build_artifact_manifest(task_dir, md_path)
     task_store.transition(task_id, TaskStage.MEDIA_READY, data=artifact_data)
@@ -1679,7 +1770,7 @@ def main():
 
     # Parse flags / 解析参数
     urls = []
-    with_frames = False; no_import = False; dry_run = False; extract_only = False; relearn = False; out_dir = DEFAULT_OUT
+    with_frames = None; no_import = False; dry_run = False; extract_only = False; relearn = False; out_dir = DEFAULT_OUT
     resolve_short_links = True
     keep_local = False
     finalize_task_id = ""
@@ -1691,6 +1782,8 @@ def main():
         a = sys.argv[i]
         if a == "--frames":
             with_frames = True
+        elif a == "--quick":
+            with_frames = False
         elif a == "--no-import":
             no_import = True
         elif a == "--extract-only":
@@ -1743,15 +1836,20 @@ def main():
     print()
 
     # Detect environment / 检测环境
-    print("🌐 正在检测网络环境...")
-    env = detect_network()
-    print(f"   国内网络: {'是' if env.is_china else '否'} | "
-          f"YouTube: {'通' if env.youtube_ok else '堵'} | "
-          f"B站: {'通' if env.bilibili_ok else '堵'} | "
-          f"浏览器: {'有' if env.has_browser else '无'} | "
-          f"思源: {'运行中' if env.siyuan_running else '已安装' if env.has_siyuan else '未安装'} | "
-          f"Obsidian: {'已配置' if env.obsidian_vault else '未配置'}")
-    print()
+    only_local = all(len(u) < 2048 and "://" not in u and Path(u).is_file() for u in urls)
+    if only_local:
+        print("本地文件，跳过网络探测")
+        env = NetworkEnv()
+    else:
+        print("🌐 正在检测网络环境...")
+        env = detect_network()
+        print(f"   国内网络: {'是' if env.is_china else '否'} | "
+              f"YouTube: {'通' if env.youtube_ok else '堵'} | "
+              f"B站: {'通' if env.bilibili_ok else '堵'} | "
+              f"浏览器: {'有' if env.has_browser else '无'} | "
+              f"思源: {'运行中' if env.siyuan_running else '已安装' if env.has_siyuan else '未安装'} | "
+              f"Obsidian: {'已配置' if env.obsidian_vault else '未配置'}")
+        print()
 
     if dry_run:
         for raw_input in urls:
@@ -1781,7 +1879,7 @@ def main():
     success = 0; fail = 0
     for raw_input in urls:
         if process_single(
-            raw_input, env, out_dir, with_frames, no_import, extract_only,
+            raw_input, env, out_dir, True if with_frames is None else with_frames, no_import, extract_only,
             resolve_short_links, keep_local, relearn=relearn, skill_state=skill_state,
         ):
             success += 1
@@ -1794,6 +1892,8 @@ def main():
     print(f"\n{'='*60}")
     print(f"📊 处理完成: {success} 成功, {fail} 失败 (共 {len(urls)} 个)")
     print(f"📁 输出目录: {out_dir}")
+    if fail:
+        sys.exit(1)
 
 
 if __name__ == "__main__":

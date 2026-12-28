@@ -97,6 +97,8 @@ def _strip_trailing_punctuation(url: str) -> str:
 def extract_urls(value: str) -> list[str]:
     """Extract de-duplicated HTTP(S) URLs from arbitrary copied text."""
     text = html.unescape(value or "").replace("\u200b", "").replace("\ufeff", "")
+    # Markdown share messages can escape the scheme separator. Keep raw_input intact.
+    text = re.sub(r"(https?)\\:(?=//)", r"\1:", text, flags=re.I)
     matches = [_strip_trailing_punctuation(item) for item in URL_PATTERN.findall(text)]
     seen: set[str] = set()
     urls: list[str] = []

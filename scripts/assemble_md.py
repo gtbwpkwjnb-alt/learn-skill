@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Markdown 组装脚本 v3.5 — 将所有组件拼接为增强版学习笔记 Markdown。
+Markdown 组装脚本 — 将所有组件拼接为增强版学习笔记 Markdown。
 
 新模板含：元数据 → AI分类 → AI总结 → 内容亮点 → 深度思考 → 术语解释
          → 内容评分 → 知识图谱 → 章节总结 → 闪卡
@@ -32,9 +32,9 @@ from datetime import datetime
 from typing import Optional, Dict, List, Any
 
 try:
-    from .analysis_pipeline import verify_analysis_payload
+    from .analysis_pipeline import bind_evidence, validate_ranking, verify_analysis_payload
 except ImportError:  # direct script execution
-    from analysis_pipeline import verify_analysis_payload
+    from analysis_pipeline import bind_evidence, validate_ranking, verify_analysis_payload
 
 
 # ── Section Templates / 各区域模板 ────────────────────────────────────────────
@@ -211,6 +211,24 @@ def _build_mermaid_graph(related_notes: List[Dict[str, str]], current_title: str
 
 # ── Main assemble function ────────────────────────────────────────────────────
 
+def render_ranking(items):
+    def cell(value):
+        return " ".join(value.split()).replace("|", r"\|")
+
+    counts = [sum(i["status"] == key for i in items) for key in ("named", "open", "uncertain")]
+    lines = ["## 逐项核对", "",
+             f"共 {len(items)} 个名次，明确列出 {counts[0]} 项，留给观众 {counts[1]} 项，待核 {counts[2]} 项。",
+             "", "| 名次 | 条目 | 讲述要点 | 核对位置 |", "| ---: | --- | --- | --- |"]
+    for item in items:
+        label = {"open": "留给观众", "uncertain": "待核"}.get(item["status"], item.get("title"))
+        ref = f"{item['timestamp']} {item['evidence']}"
+        if item.get("support"):
+            support = item["support"]
+            ref += f"<br>{support['timestamp']} {support['evidence']}"
+        lines.append(f"| {item['rank']} | {cell(label)} | {cell(item['text'])} | {cell(ref)} |")
+    return "\n".join(lines)
+
+
 def assemble(
     title: str,
     url: str,
@@ -236,9 +254,10 @@ def assemble(
     flashcards: Optional[List[Dict[str, str]]] = None,
     flashcards_file: Optional[str] = None,
     task_id: str = "",
-    pipeline_version: str = "5.2.0",
+    pipeline_version: str = "",
     include_transcript: bool = False,
     out: Optional[str] = None,
+    ranking: Optional[List[Dict[str, Any]]] = None,
 ) -> str:
     """组装增强版学习笔记 Markdown。
 
@@ -326,6 +345,9 @@ def assemble(
                 timestamp = point.get("timestamp", "")
                 lines.append(f"  > 证据：{'[' + timestamp + '] ' if timestamp else ''}{point['evidence']}")
         core_points_section = CORE_POINTS_TEMPLATE.format(points="\n".join(lines))
+
+    if ranking:
+        core_points_section = (render_ranking(ranking) + "\n\n" + core_points_section).strip()
 
     logic_flow_section = ""
     if logic_flow:
@@ -475,7 +497,7 @@ def assemble(
         rating_display=rating_display,
         related_yaml=related_yaml,
         task_id=task_id,
-        pipeline_version=pipeline_version,
+        pipeline_version=pipeline_version or (Path(__file__).resolve().parents[1] / "VERSION").read_text(encoding="utf8").strip(),
         classification_section=classification_section,
         thesis_section=thesis_section,
         summary_section=summary_section,
@@ -514,7 +536,7 @@ def _parse_json_arg(raw: str, label: str) -> Any:
 
 
 def main():
-    parser = argparse.ArgumentParser(description="组装增强版学习笔记 Markdown v3.5")
+    parser = argparse.ArgumentParser(description="组装增强版学习笔记 Markdown")
     parser.add_argument("--title", required=True, help="标题")
     parser.add_argument("--url", required=True, help="原始链接")
     parser.add_argument("--platform", required=True, help="平台")
@@ -549,8 +571,34 @@ def main():
     flashcards_group.add_argument("--flashcards", default="", help="闪卡 JSON 字符串")
     flashcards_group.add_argument("--flashcards-file", default="", help="闪卡 JSON 文件路径")
 
+    parser.add_argument("--task-id", default="", help="本次学习任务编号")
+    parser.add_argument("--ranking-file", type=Path, help="有明确名次的榜单 JSON，须配合 --video-evidence")
+    parser.add_argument("--video-evidence", type=Path, help="视频证据清单 evidence.json")
     parser.add_argument("--out", required=True, help="输出文件路径")
     args = parser.parse_args()
+    if args.task_id and not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", args.task_id):
+        parser.error("任务编号格式有误")
+
+    ranking = None
+    if args.ranking_file:
+        if not args.video_evidence:
+            parser.error("--ranking-file 需要 --video-evidence")
+        try:
+            ranking = validate_ranking(json.loads(args.ranking_file.read_text(encoding="utf-8-sig")))
+        except (ValueError, AttributeError, TypeError, OSError) as exc:
+            parser.error(f"榜单校验失败 {exc}")
+
+    if args.video_evidence:
+        for key in ("central_thesis", "core_points", "logic_flow", "examples", "limitations",
+                    "highlights", "deep_thinking", "glossary", "chapters", "flashcards"):
+            raw = getattr(args, key)
+            if raw:
+                try:
+                    obj = json.loads(raw)
+                except json.JSONDecodeError:
+                    parser.error(f"{key} 需要有效 JSON")
+                if not isinstance(obj, dict if key == "central_thesis" else list):
+                    parser.error(f"{key} 结构有误")
 
     # 解析标签
     tags = [t.strip() for t in args.tags.split(",") if t.strip()] if args.tags else []
@@ -575,7 +623,7 @@ def main():
         transcript_text = Path(args.transcript_file).read_text(encoding="utf-8")
 
     # Match emitted evidence quotes against the source transcript when available.
-    if transcript_text:
+    if transcript_text or args.video_evidence:
         analysis_payload = {
             "central_thesis": central_thesis,
             "core_points": core_points,
@@ -588,7 +636,20 @@ def main():
             "chapters": chapters,
             "flashcards": flashcards,
         }
-        analysis_payload, verification_report = verify_analysis_payload(analysis_payload, transcript_text)
+        if args.video_evidence:
+            if args.summary:
+                parser.error("逐段核验模式请用 --central-thesis 代替无来源摘要")
+            try:
+                if ranking:
+                    analysis_payload["ranking"] = ranking
+                analysis_payload, pack = bind_evidence(analysis_payload, args.video_evidence)
+            except (KeyError, ValueError, TypeError, OSError, AttributeError) as exc:
+                parser.error(f"证据核对失败 {exc}")
+            ranking = analysis_payload.get("ranking")
+            verification_report = {"mode": pack["mode"], "sha256": pack["sha256"]}
+            args.flashcards_file = ""
+        else:
+            analysis_payload, verification_report = verify_analysis_payload(analysis_payload, transcript_text)
         central_thesis = analysis_payload.get("central_thesis")
         core_points = analysis_payload.get("core_points")
         logic_flow = analysis_payload.get("logic_flow")
@@ -627,10 +688,31 @@ def main():
         related_notes=related_notes,
         flashcards=flashcards,
         flashcards_file=args.flashcards_file or None,
+        ranking=ranking,
+        task_id=args.task_id,
         include_transcript=args.include_transcript,
-        out=args.out,
+        out=None if args.video_evidence else args.out,
     )
 
+    if args.video_evidence:
+        sources = f"{len(pack['speech'])} 段转录或字幕，{len(pack['visual'])} 张抽帧"
+        note = f"\n\n## 取证范围\n\n{sources}。时间定位至引文所在片段或抽帧。\n"
+        if "〔读图记录 " in md:
+            note += "读图记录由分析者查看原图后填写，程序只校验图片指纹与时间。\n"
+        if pack["warnings"]:
+            note += "\n".join("- " + s for s in pack["warnings"]) + "\n"
+        note += f"\n原片 SHA-256 · {pack['sha256']}\n"
+        dest = Path(args.out)
+        # Link the exact evidence batch without disclosing an absolute local path.
+        index = args.video_evidence.with_name("证据索引.md").resolve()
+        if index.is_file() and index.is_relative_to(dest.parent.resolve()):
+            from urllib.parse import quote
+            rel = index.relative_to(dest.parent.resolve()).as_posix()
+            note += f"\n[查看本批次证据索引]({quote(rel)})\n"
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if not args.include_transcript:
+            md = re.sub(r"\n{4,}", "\n\n", md)
+        dest.write_text(md.rstrip()+note, encoding="utf-8")
     print(f"✅ Markdown 已组装: {args.out}", file=sys.stderr)
     print(args.out)
 

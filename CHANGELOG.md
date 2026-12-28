@@ -4,6 +4,22 @@ All notable changes to the learn skill.
 
 ---
 
+## [5.8.0] - 2026-12-29
+
+### Added
+- Timestamped video evidence with optional isolated rea-video shot detection, FFmpeg sampling, local OCR and reviewed image references.
+- Extra review frames near enumerated items and the closing question. Ranked notes check completeness and distinguish named, audience-choice and uncertain entries.
+- Local video analysis without hearsay or platform probes, including silent clips.
+
+### Changed
+- The Whisper fallback prefers cached medium or base weights. Video quotes bind to one source segment or a reviewed frame with a checked fingerprint.
+- Douyin fallback supports Edge and Chromium, reads platform attribution from description metadata when needed, and avoids printing full media URLs on download.
+
+### Fixed
+- Escaped HTTP(S) scheme separators in copied share text now normalize without changing the original input.
+
+---
+
 ## [5.7.0] - 2026-12-17
 
 ### Added

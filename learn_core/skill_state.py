@@ -113,7 +113,7 @@ class SkillState:
 
     def _cache_fresh(self) -> bool:
         raw = str(self.data.get("last_check", ""))
-        if not raw or not self.data.get("env"):
+        if not raw or self.data.get("env", {}).get("python", {}).get("path") != sys.executable:
             return False
         try:
             checked = datetime.fromisoformat(raw)
@@ -131,7 +131,7 @@ class SkillState:
         yt_dlp = _module_check("yt_dlp", "yt-dlp", "auxiliary", "下载器不可用，将依赖平台兜底")
         playwright = _module_check("playwright", "playwright", "douyin_required", "抖音浏览器兜底不可用")
         whisper = _module_check("faster_whisper", "faster-whisper", "required", "无字幕内容无法转写")
-        scenedetect = _module_check("scenedetect", "scenedetect", "depth_optional", "跳过关键帧")
+        scenedetect = _module_check("scenedetect", "scenedetect", "depth_optional", "旧抽帧不可用，深度模式尝试 rea-video 或等时抽样")
         browser_cookie3 = _module_check("browser_cookie3", "browser-cookie3", "optional", "跳过浏览器 Cookie")
 
         try:
@@ -152,6 +152,10 @@ class SkillState:
             "playwright": playwright,
             "faster-whisper": whisper,
             "scenedetect": scenedetect,
+            "ffprobe": {"found": bool(shutil.which("ffprobe")), "level": "depth_optional",
+                        "impact": "" if shutil.which("ffprobe") else "无法读取本地视频流"},
+            "Tesseract CLI": {"found": bool(shutil.which("tesseract")), "level": "depth_optional",
+                              "impact": "" if shutil.which("tesseract") else "新增镜头需直接看图"},
             "ocr": {
                 "found": ocr_found, "version": "", "level": "depth_optional",
                 "impact": "" if ocr_found else "跳过 OCR",

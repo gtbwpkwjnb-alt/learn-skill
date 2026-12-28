@@ -1,6 +1,6 @@
 {
   "name": "learn-skill",
-  "version": "5.7.0",
+  "version": "5.8.0",
   "description": "DeepSeek Harness bundle that registers the learn skill pack on ctx.skills.",
   "type": "module",
   "main": "index.js",

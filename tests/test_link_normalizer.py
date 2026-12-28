@@ -24,6 +24,13 @@ class LinkNormalizerTests(unittest.TestCase):
         )
         self.assertEqual(result.platform_hint, "bilibili")
 
+    def test_escaped_scheme_preserves_original_share_and_query(self):
+        raw = r"分享 https\://v.douyin.com/ab-c_/ 复制链接"
+        result = normalize_input(raw, resolver=lambda _: "https://www.douyin.com/video/123?utm_source=x")
+        self.assertEqual(result.raw_input, raw)
+        self.assertEqual(result.extracted_url, "https://v.douyin.com/ab-c_/")
+        self.assertEqual(result.canonical_url, "https://www.douyin.com/video/123")
+
     def test_youtube_share_url_is_canonicalized(self):
         result = normalize_input("https://youtu.be/dQw4w9WgXcQ?si=tracking&utm_source=copy&t=45")
         self.assertEqual(result.canonical_url, "https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=45")
